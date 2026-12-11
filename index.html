@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OKX Pro v11.1" />
+  <meta name="theme-color" content="#060911" />
+  <title>OKX Pro AI v11.1 (Complete Hybrid & Multi-Agent Gemini)</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body {
+      background-color: #060911;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(env(safe-area-inset-bottom) + 84px);
+      overscroll-behavior-y: contain;
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(17, 24, 39, 0.94), rgba(9, 13, 24, 0.98));
+      border: 1px solid rgba(51, 65, 85, 0.55);
+      box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.72);
+    }
+    .nav-bar {
+      background: rgba(8, 12, 22, 0.96);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid rgba(51, 65, 85, 0.65);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input, select, textarea { font-size: 16px !important; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-blue-500/30">
+
+  <!-- Toast powiadomień -->
+  <div id="toastBox" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-[-12px] w-[92%] max-w-md">
+    <div id="toastInner" class="rounded-2xl px-4 py-3 text-xs font-semibold shadow-2xl border backdrop-blur-md text-center"></div>
+  </div>
+
+  <!-- Ekran blokady PIN -->
+  <div id="pinModal" class="fixed inset-0 z-50 bg-[#050811]/95 backdrop-blur-xl hidden items-center justify-center p-6">
+    <div class="glass-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4">
+      <div class="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center mx-auto text-2xl">🔐</div>
+      <h2 class="text-lg font-bold text-white">Autoryzacja OKX Pro AI</h2>
+      <p class="text-xs text-slate-400">Wpisz swój DASHBOARD_PIN skonfigurowany w Cloudflare Worker.</p>
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="Wpisz PIN..." class="w-full bg-slate-900/90 border border-slate-700 rounded-2xl px-4 py-3 text-center text-white tracking-widest focus:outline-none focus:border-blue-500" />
+      <button onclick="submitPin()" class="w-full bg-blue-600 active:bg-blue-700 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-blue-600/25">Odblokuj panel</button>
+    </div>
+  </div>
+
+  <!-- Własny modal potwierdzenia (niezawodny na iOS / PWA) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 bg-[#050811]/90 backdrop-blur-lg hidden items-center justify-center p-6">
+    <div class="glass-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4 border border-slate-700/80">
+      <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mx-auto text-xl">⚠️</div>
+      <h3 id="confirmTitle" class="text-base font-extrabold text-white">Potwierdź akcję</h3>
+      <p id="confirmMessage" class="text-xs text-slate-300 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button onclick="resolveConfirmModal(false)" class="py-3 rounded-2xl bg-slate-800 active:bg-slate-700 text-xs font-bold text-slate-300">Anuluj</button>
+        <button id="confirmOkBtn" onclick="resolveConfirmModal(true)" class="py-3 rounded-2xl bg-rose-600 active:bg-rose-700 text-xs font-extrabold text-white shadow-lg shadow-rose-600/25">Potwierdź</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Górny pasek aplikacji -->
+  <header class="sticky top-0 z-30 bg-[#060911]/90 backdrop-blur-lg border-b border-slate-800/80 px-4 py-3 flex items-center justify-between">
+    <div class="min-w-0 pr-2">
+      <div class="flex items-center gap-2">
+        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+        <h1 class="text-base font-extrabold tracking-tight text-white truncate">
+          OKX Pro AI <span class="text-blue-400 font-mono text-xs bg-blue-500/15 border border-blue-500/30 px-1.5 py-0.5 rounded-md">v11.1</span>
+        </h1>
+      </div>
+      <p id="headerSub" class="text-[11px] text-slate-400 mt-0.5 truncate">Brak połączenia — przejdź do System</p>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="btnScanNow" onclick="triggerRunNow()" class="px-3 py-2 rounded-xl bg-slate-800/90 active:bg-slate-700 border border-slate-700 text-xs font-bold text-blue-300">
+        Skanuj
+      </button>
+      <button id="btnToggleBot" onclick="toggleBotPower()" class="px-4 py-2 rounded-xl bg-emerald-600 active:bg-emerald-700 text-xs font-extrabold text-white shadow-lg shadow-emerald-600/20">
+        START
+      </button>
+    </div>
+  </header>
+
+  <!-- GŁÓWNA ZAWARTOŚĆ ZAKŁADEK -->
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+
+    <!-- ==================== ZAKŁADKA 1: PULPIT ==================== -->
+    <section id="tab-dashboard" class="space-y-4">
+
+      <!-- Karta Kapitału -->
+      <div class="glass-card rounded-3xl p-4 relative overflow-hidden">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider font-bold text-slate-400">Dostępny Kapitał (USDC)</span>
+            <div class="flex items-baseline gap-2 mt-0.5">
+              <span id="dashBalance" class="text-3xl font-black tracking-tight text-white">0.00</span>
+              <span class="text-xs font-bold text-blue-400">USDC</span>
+            </div>
+          </div>
+          <div class="flex flex-col items-end gap-1">
+            <span id="dashModeBadge" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/30">DEMO</span>
+            <span id="dashStyleBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">🧠 OMNI HYBRID</span>
+            <span id="dashRegimeBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-300 border border-blue-500/30">24/7</span>
+            <span id="dashFeesText" class="text-[10px] text-slate-400">Prowizje: 0.00 USDC</span>
+          </div>
+        </div>
+
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+          <div class="text-slate-400">
+            Wolne: <strong id="dashAvailText" class="text-emerald-400">0.00 USDC</strong>
+            <span class="mx-1.5 text-slate-600">|</span>
+            Equity: <strong id="dashEquityText" class="text-blue-300">0.00 USDC</strong>
+          </div>
+          <button onclick="syncOkxBalance()" class="px-2.5 py-1 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300 font-bold active:bg-blue-500/25">
+            Odśwież
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mt-3">
+          <div class="bg-slate-900/75 rounded-2xl p-2.5 border border-slate-800/80">
+            <span class="text-[10px] text-slate-400 block">Niezrealiz. PnL</span>
+            <span id="dashUnrealized" class="text-xs font-extrabold text-slate-200 mt-0.5 block">0.00 USDC</span>
+          </div>
+          <div class="bg-slate-900/75 rounded-2xl p-2.5 border border-slate-800/80">
+            <span class="text-[10px] text-slate-400 block">Zamknięty PnL</span>
+            <span id="dashRealized" class="text-xs font-extrabold text-slate-200 mt-0.5 block">0.00 USDC</span>
+          </div>
+          <div class="bg-slate-900/75 rounded-2xl p-2.5 border border-slate-800/80">
+            <span class="text-[10px] text-slate-400 block">Skuteczność</span>
+            <span id="dashWinrate" class="text-xs font-extrabold text-blue-300 mt-0.5 block">0% (0/0)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status ostatniego cyklu -->
+      <div class="glass-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="text-[10px] uppercase tracking-wider text-blue-400 font-bold block">Status Silnika Multi-Agent v11.1</span>
+          <p id="dashScanSummary" class="text-xs text-slate-200 truncate mt-0.5">Oczekiwanie na połączenie...</p>
+        </div>
+        <span id="dashLastRunTime" class="text-[10px] font-mono text-slate-400 shrink-0">--:--</span>
+      </div>
+
+      <!-- Aktywne pozycje -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Otwarte Pozycje (<span id="openPosCount">0</span>)</h2>
+          <span class="text-[10px] text-slate-400">Puls 1m • Strażnik SL/BE per horyzont</span>
+        </div>
+        <div id="openPositionsList" class="space-y-2.5">
+          <div class="glass-card rounded-2xl p-5 text-center text-xs text-slate-400">
+            Brak otwartych pozycji. Agent 2 szuka setupów Scalp / Intraday / Swing.
+          </div>
+        </div>
+      </div>
+
+      <!-- Ostatnie decyzje AI -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Ostatnie Decyzje Multi-Agent AI</h2>
+          <button onclick="switchTab('logs')" class="text-[11px] text-blue-400 font-semibold">Wszystkie →</button>
+        </div>
+        <div id="dashMiniLogs" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ZAKŁADKA 2: LOGI & WYNIKI ==================== -->
+    <section id="tab-logs" class="hidden space-y-4">
+
+      <div class="glass-card rounded-3xl p-4 space-y-3 border border-indigo-500/30">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-extrabold text-white">🧠 Trener & Głębokie Szkolenie AI</h2>
+            <p id="deepTrainStatusText" class="text-[11px] text-indigo-300 mt-0.5">Analiza historii, korelacji z BTC oraz Volume Profile</p>
+          </div>
+          <button onclick="triggerAiReview()" class="px-3 py-1.5 rounded-xl bg-indigo-600/30 border border-indigo-500/40 text-[11px] font-bold text-indigo-200 active:bg-indigo-600/50">
+            Audyt historii
+          </button>
+        </div>
+
+        <div class="bg-slate-900/90 rounded-2xl p-3 border border-indigo-500/25 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="text-xs font-bold text-white block">Głębokie Szkolenie AI (Pełny Rynek)</span>
+              <span class="text-[10px] text-slate-400 block">Gemini 4 Hydrogen (High) bada ~12.5 dnia 1H/15m/5m każdej monety vs BTC</span>
+            </div>
+            <button id="btnDeepTrain" onclick="startDeepMarketTraining()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 active:opacity-90 text-xs font-extrabold text-white shadow-lg shadow-indigo-600/25 shrink-0">
+              Trenuj AI
+            </button>
+          </div>
+          <div id="deepTrainProgressWrap" class="hidden space-y-1 pt-1">
+            <div class="flex justify-between text-[10px] font-semibold text-indigo-300">
+              <span id="deepTrainProgressLabel">Przygotowywanie...</span>
+              <span id="deepTrainProgressPct">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="deepTrainProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <p id="aiLessonsBox" class="text-xs text-slate-300 bg-slate-900/80 rounded-2xl p-3 border border-slate-800 leading-relaxed">
+          Brak wniosków — uruchom Głębokie Szkolenie AI lub wykonaj pierwsze transakcje.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between">
+        <div class="flex gap-2">
+          <button id="subBtnLogs" onclick="toggleLogSubView('logs')" class="px-3.5 py-1.5 rounded-xl bg-blue-600 text-xs font-bold text-white">Dziennik AI</button>
+          <button id="subBtnHistory" onclick="toggleLogSubView('history')" class="px-3.5 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Historia Pozycji (<span id="histCountBadge">0</span>)</button>
+        </div>
+        <button onclick="clearHistoryAndLogs()" class="px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-500/30 text-[11px] font-bold text-rose-300 active:bg-rose-900">
+          Wyczyść
+        </button>
+      </div>
+
+      <div id="fullLogsContainer" class="space-y-2"></div>
+      <div id="fullHistoryContainer" class="hidden space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== ZAKŁADKA 3: USTAWIENIA ==================== -->
+    <section id="tab-settings" class="hidden space-y-4">
+
+      <!-- Wybór Stylu Gry (Complete Hybrid OMNI vs Pojedynczy Styl) -->
+      <div class="glass-card rounded-3xl p-4 space-y-3 border border-indigo-500/35">
+        <div class="border-b border-slate-800 pb-2">
+          <h2 class="text-sm font-bold text-white">Styl Gry i Horyzont Czasowy AI</h2>
+          <p class="text-[11px] text-slate-400">Pełna hybryda łączy Scalp + Intraday + Swing (z osobnym lewarem 3x–6x dla Swing)</p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2">
+          <label class="flex items-start gap-3 p-3 rounded-2xl bg-indigo-950/40 border border-indigo-500/45 cursor-pointer">
+            <input type="radio" name="tradingStyleRadio" value="OMNI" checked onchange="onTradingStyleChange('OMNI')" class="mt-1 accent-indigo-500 w-4 h-4" />
+            <div>
+              <span class="text-xs font-extrabold text-indigo-200 block">🧠 Pełna Hybryda AI: Scalp + Intraday + Swing jednocześnie</span>
+              <span class="text-[10px] text-slate-300 block mt-0.5">AI dobiera styl pod setup: szybki Scalp (5m/15m), Intraday (15m/1H) lub Swing (1H/4H z lewarem ściśle 3x–6x).</span>
+            </div>
+          </label>
+
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex flex-col p-2.5 rounded-2xl bg-slate-900/80 border border-slate-800 cursor-pointer">
+              <div class="flex items-center gap-1.5">
+                <input type="radio" name="tradingStyleRadio" value="SCALP" onchange="onTradingStyleChange('SCALP')" class="accent-blue-500" />
+                <span class="text-xs font-bold text-white">⚡ Scalp</span>
+              </div>
+              <span class="text-[10px] text-slate-400 mt-1">1H / 15m / 5m</span>
+            </label>
+
+            <label class="flex flex-col p-2.5 rounded-2xl bg-slate-900/80 border border-slate-800 cursor-pointer">
+              <div class="flex items-center gap-1.5">
+                <input type="radio" name="tradingStyleRadio" value="HYBRID" onchange="onTradingStyleChange('HYBRID')" class="accent-blue-500" />
+                <span class="text-xs font-bold text-white">🔥 Intraday</span>
+              </div>
+              <span class="text-[10px] text-slate-400 mt-1">4H / 1H / 15m</span>
+            </label>
+
+            <label class="flex flex-col p-2.5 rounded-2xl bg-slate-900/80 border border-slate-800 cursor-pointer">
+              <div class="flex items-center gap-1.5">
+                <input type="radio" name="tradingStyleRadio" value="SWING" onchange="onTradingStyleChange('SWING')" class="accent-blue-500" />
+                <span class="text-xs font-bold text-white">🌊 Swing</span>
+              </div>
+              <span class="text-[10px] text-slate-400 mt-1">4H / 1H (3–6x)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kapitał, Procent Składany i Lewar -->
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <h2 class="text-sm font-bold text-white">Kapitał, Procent Składany i Lewar</h2>
+          <label class="flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+            <input id="setAutoCompound" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded" />
+            Procent składany
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] text-emerald-300 font-semibold block">% kapitału na pozycję</label>
+            <input id="setEquityPct" type="number" step="1" min="5" max="50" value="20" class="w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl px-3 py-2 text-white font-bold" />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Stała stawka (gdy wył. %)</label>
+            <input id="setMargin" type="number" step="1" min="2" value="10" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="text-[11px] text-blue-300 font-semibold block">Min. lewar Scalp/Intraday</label>
+            <input id="setMinLev" type="number" min="1" max="20" value="5" class="w-full mt-1 bg-slate-900 border border-blue-500/40 rounded-xl px-3 py-2 text-white font-bold" />
+          </div>
+          <div>
+            <label class="text-[11px] text-blue-300 font-semibold block">Max. lewar Scalp/Intraday</label>
+            <input id="setMaxLev" type="number" min="1" max="20" value="10" class="w-full mt-1 bg-slate-900 border border-blue-500/40 rounded-xl px-3 py-2 text-white font-bold" />
+          </div>
+          <div>
+            <label class="text-[11px] text-cyan-300 font-semibold block">Min. lewar SWING (x)</label>
+            <input id="setSwingMinLev" type="number" min="2" max="8" value="3" class="w-full mt-1 bg-slate-900 border border-cyan-500/40 rounded-xl px-3 py-2 text-cyan-200 font-bold" />
+          </div>
+          <div>
+            <label class="text-[11px] text-cyan-300 font-semibold block">Max. lewar SWING (x)</label>
+            <input id="setSwingMaxLev" type="number" min="2" max="8" value="6" class="w-full mt-1 bg-slate-900 border border-cyan-500/40 rounded-xl px-3 py-2 text-cyan-200 font-bold" />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Max otwartych pozycji</label>
+            <input id="setMaxPos" type="number" min="1" max="10" value="3" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="text-[11px] text-rose-300 font-semibold block">Dzienny bezpiecznik (%)</label>
+            <input id="setDailyLoss" type="number" min="0" max="50" step="1" value="15" class="w-full mt-1 bg-slate-900 border border-rose-500/40 rounded-xl px-3 py-2 text-rose-200 font-bold" />
+          </div>
+          <div class="col-span-2">
+            <label class="text-[11px] text-slate-400 block">Max budżet łączny (0 = cały portfel)</label>
+            <input id="setMaxBudget" type="number" min="0" step="10" value="0" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Tryb Pracy 24/7 i Sesje PL -->
+      <div class="glass-card rounded-3xl p-4 space-y-3 border border-amber-500/25">
+        <div class="border-b border-slate-800 pb-2">
+          <h2 class="text-sm font-bold text-white">Tryb Pracy 24/7 i Sesje (Czas Polski)</h2>
+          <p class="text-[11px] text-slate-400">Adaptacyjna strategia dopasowuje styl wejść i lewar do pory dnia</p>
+        </div>
+
+        <div>
+          <label class="text-[11px] text-amber-300 font-semibold block">Tryb harmonogramu (PL)</label>
+          <select id="setScheduleMode" class="w-full mt-1 bg-slate-900 border border-amber-500/40 rounded-xl px-3 py-2 text-amber-200 font-semibold">
+            <option value="ADAPTIVE_24_7">Adaptacyjny 24/7 (USA/Wieczór pełny lewar, Azja/Londyn selektywnie)</option>
+            <option value="WINDOW_ONLY">Tylko w oknie głównym (np. 13:00–03:00 PL)</option>
+            <option value="OFF">24/7 bez ograniczeń sesyjnych</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] text-slate-400 block">Start głównej sesji (PL)</label>
+            <input id="setSchedStart" type="time" value="13:00" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Koniec głównej sesji (PL)</label>
+            <input id="setSchedEnd" type="time" value="03:00" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Filtry i Kierunek -->
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white border-b border-slate-800 pb-2">Filtry Rynkowe i Kierunek</h2>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] text-slate-400 block">Kierunek transakcji</label>
+            <select id="setDirMode" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="BOTH">LONG i SHORT</option>
+              <option value="LONG">Tylko LONG</option>
+              <option value="SHORT">Tylko SHORT</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Min. pewność AI (0-100)</label>
+            <input id="setMinQual" type="number" min="40" max="95" value="72" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div class="col-span-2">
+            <label class="text-[11px] text-slate-400 block">Max dopuszczalny spread (%)</label>
+            <input id="setMaxSpread" type="number" step="0.01" min="0.02" max="2" value="0.22" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <div>
+            <span class="text-xs font-semibold text-white block">Tylko czyste kryptowaluty</span>
+            <span class="text-[10px] text-slate-400">Odrzuca akcje (NVDA, GOOGL), indeksy i złoto</span>
+          </div>
+          <input id="setCryptoOnly" type="checkbox" checked class="w-5 h-5 accent-blue-500 rounded" />
+        </div>
+      </div>
+
+      <!-- System Multi-Agent Gemini -->
+      <div class="glass-card rounded-3xl p-4 space-y-3 border border-blue-500/30">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <div>
+            <h2 class="text-sm font-bold text-white">System Multi-Agent Gemini & Struktura SL/BE</h2>
+            <p class="text-[11px] text-slate-400">Agent 1 BTC + Agent 2 Hunter + Agent 3 Veto + Agent 4 Struktura</p>
+          </div>
+          <input id="setAiEnabled" type="checkbox" checked class="w-6 h-6 accent-blue-500 rounded" />
+        </div>
+
+        <div class="flex items-center justify-between bg-emerald-950/35 rounded-xl px-3 py-2 border border-emerald-500/35">
+          <div>
+            <span class="text-xs font-bold text-emerald-300 block">🎯 Agent 0 Snajper: Tylko Candlestick + Order Flow</span>
+            <span class="text-[10px] text-slate-400">Odsiewa pułapki i brak formacji świecowych 5m/15m/1H za $0</span>
+          </div>
+          <input id="setSniperCandleOf" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded shrink-0" />
+        </div>
+
+        <div class="flex items-center justify-between bg-amber-950/30 rounded-xl px-3 py-2 border border-amber-500/35">
+          <div>
+            <span class="text-xs font-bold text-amber-300 block">⚖️ Agent 3: Adwokat Diabła (Risk Veto przed OKX)</span>
+            <span class="text-[10px] text-slate-400">Gemini 3.8 Flash audytuje wybrane wejście i blokuje pułapki</span>
+          </div>
+          <input id="setRiskVetoEnabled" type="checkbox" checked class="w-5 h-5 accent-amber-500 rounded shrink-0" />
+        </div>
+
+        <div class="flex items-center justify-between bg-slate-900/80 rounded-xl px-3 py-2 border border-slate-800">
+          <div>
+            <span class="text-xs font-bold text-blue-300 block">🛡️ Agent 4: Autonomiczny Strażnik Struktury SL/BE</span>
+            <span class="text-[10px] text-slate-400">AI samo ocenia strukturę (daje miejsce na retest lub przesuwa SL/BE)</span>
+          </div>
+          <input id="setAiBreakEven" type="checkbox" checked class="w-5 h-5 accent-blue-500 rounded shrink-0" />
+        </div>
+
+        <div>
+          <label class="text-[11px] text-emerald-300 font-semibold block">Prowadzenie Take Profit (TP) przez AI</label>
+          <select id="setTpManagementMode" class="w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl px-3 py-2 text-emerald-200 font-semibold">
+            <option value="AI_AUTO">AI decyduje: dynamiczny TP lub trzymaj 100% do celu</option>
+            <option value="HOLD_FULL_ONLY">Zawsze trzymaj 100% pozycji do ostatecznego TP</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="text-[11px] text-slate-400 block">Model Głównego Stratega (Agent 2 Hunter & Trener AI)</label>
+          <select id="setGeminiModel" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
+            <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Rekomendowany Strateg)</option>
+            <option value="gemini-4-argon">Gemini 4 Argon (Głęboka analiza)</option>
+            <option value="gemini-4-carbon">Gemini 4 Carbon (Flagowy)</option>
+            <option value="gemini-3.8-flash">Gemini 3.8 Flash (Ultra-oszczędny)</option>
+          </select>
+          <span class="text-[10px] text-slate-500 block mt-1">Agenci pomocniczy (BTC Guard, Risk Veto, Strażnik Struktury) działają zawsze na szybkim modelu <strong>Gemini 3.8 Flash</strong>.</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] text-slate-400 block">Surowość selekcji AI</label>
+            <select id="setAiStrictness" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="LOW">Niska (Ofensywna)</option>
+              <option value="MEDIUM">Średnia (Zbalansowana)</option>
+              <option value="HIGH">Wysoka (Tylko A+)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Głębokość Thinking</label>
+            <select id="setThinkingLevel" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="low">Low (Szybki i tani)</option>
+              <option value="medium">Medium (Zbalansowany)</option>
+              <option value="high">High (Maksymalny)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Bazowy interwał AI (sek)</label>
+            <input id="setAiInterval" type="number" min="300" step="60" value="900" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Pauza po odrzuceniu (min)</label>
+            <input id="setRejectMin" type="number" min="5" max="120" value="20" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+        </div>
+
+        <button onclick="clearAiCooldowns()" class="w-full py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-xs font-semibold text-blue-300 active:bg-slate-700">
+          Resetuj pauzy odrzuceń AI
+        </button>
+      </div>
+
+      <!-- Wydajność Cloudflare -->
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white border-b border-slate-800 pb-2">Wydajność Cloudflare Worker</h2>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] text-slate-400 block">Plan Cloudflare</label>
+            <select id="setCfPlan" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="PAID">Paid ($5/mies - 1000 req)</option>
+              <option value="FREE">Free (50 subrequests)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block">Par w 1 cyklu radaru</label>
+            <input id="setPairsCycle" type="number" min="4" max="30" value="14" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Lista Par -->
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <h2 class="text-sm font-bold text-white">Lista Par USDC (<span id="pairsCountLabel">0</span>)</h2>
+          <div class="flex gap-1.5">
+            <button onclick="loadAllOkxPairs()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-300">Pobierz OKX</button>
+            <button onclick="filterCryptoAi()" class="px-2.5 py-1 rounded-lg bg-blue-600/30 border border-blue-500/40 text-[11px] font-bold text-blue-300">Przesiej AI</button>
+          </div>
+        </div>
+        <textarea id="setPairsList" rows="4" class="w-full bg-slate-900/90 border border-slate-700 rounded-2xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-blue-500"></textarea>
+      </div>
+
+      <button id="btnSaveSettings" onclick="saveAllSettings()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 active:opacity-90 text-sm font-extrabold text-white shadow-xl shadow-blue-600/25">
+        Zapisz Ustawienia w Chmurze
+      </button>
+    </section>
+
+    <!-- ==================== ZAKŁADKA 4: SYSTEM ==================== -->
+    <section id="tab-system" class="hidden space-y-4">
+
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white border-b border-slate-800 pb-2">Połączenie z Cloudflare Worker</h2>
+        <div>
+          <label class="text-[11px] text-slate-400 block">Adres URL Twojego Workera</label>
+          <input id="sysWorkerUrl" type="url" placeholder="https://okx-bot.twoja-nazwa.workers.dev" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs font-mono text-white" />
+        </div>
+        <div>
+          <label class="text-[11px] text-slate-400 block">DASHBOARD_PIN (opcjonalny)</label>
+          <input id="sysPin" type="password" placeholder="Twój PIN z Secrets" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white" />
+        </div>
+        <button onclick="saveConnectionConfig()" class="w-full py-3 rounded-2xl bg-blue-600 active:bg-blue-700 text-xs font-extrabold text-white">
+          Połącz i Zsynchronizuj
+        </button>
+      </div>
+
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white border-b border-slate-800 pb-2">Tryb Rachunku OKX Europe</h2>
+        <div class="grid grid-cols-1 gap-2">
+          <button id="modeBtnDemo" onclick="setAccountMode('DEMO')" class="p-3 rounded-2xl border text-left transition-all bg-slate-900/70 border-slate-800">
+            <span class="text-xs font-extrabold text-white block">Symulacja Lokalna (1000 USDC)</span>
+            <span class="text-[10px] text-slate-400">Wirtualny portfel testowy bez wysyłania zleceń na giełdę</span>
+          </button>
+          <button id="modeBtnOkxDemo" onclick="setAccountMode('OKX_DEMO')" class="p-3 rounded-2xl border text-left transition-all bg-slate-900/70 border-slate-800">
+            <span class="text-xs font-extrabold text-amber-300 block">OKX Demo API (x-simulated-trading: 1)</span>
+            <span class="text-[10px] text-slate-400">Prawdziwe API giełdy OKX na koncie demonstracyjnym</span>
+          </button>
+          <button id="modeBtnOkxReal" onclick="setAccountMode('OKX_REAL')" class="p-3 rounded-2xl border text-left transition-all bg-slate-900/70 border-slate-800">
+            <span class="text-xs font-extrabold text-rose-400 block">OKX REAL API (Prawdziwe środki USDC)</span>
+            <span class="text-[10px] text-slate-400">Handel na żywo prawdziwym kapitałem z ochroną SL/TP</span>
+          </button>
+        </div>
+
+        <button onclick="resetDemoWallet()" class="w-full py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 active:bg-slate-700">
+          Resetuj portfel DEMO do 1000.00 USDC
+        </button>
+      </div>
+
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <h2 class="text-sm font-bold text-white">Diagnostyka Secrets i Bramek Proxy GAS</h2>
+          <button onclick="testProxies()" class="px-3 py-1 rounded-xl bg-emerald-600/25 border border-emerald-500/40 text-[11px] font-bold text-emerald-300">
+            Test Proxy GAS
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-900/80 rounded-xl p-2 border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">Gemini Key</span>
+            <span id="secGeminiStatus" class="text-xs font-extrabold text-slate-300">--</span>
+          </div>
+          <div class="bg-slate-900/80 rounded-xl p-2 border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">OKX Keys</span>
+            <span id="secOkxStatus" class="text-xs font-extrabold text-slate-300">--</span>
+          </div>
+          <div class="bg-slate-900/80 rounded-xl p-2 border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">Bramki GAS</span>
+            <span id="secProxyStatus" class="text-xs font-extrabold text-slate-300">--</span>
+          </div>
+        </div>
+
+        <div id="proxyHealthList" class="space-y-1.5"></div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="runDiagOrder()" class="py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-amber-300 active:bg-slate-700">
+            Test Zlecenia OKX
+          </button>
+          <button onclick="runDiagAiScan()" class="py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-blue-300 active:bg-slate-700">
+            Test Skanu AI
+          </button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Dolna nawigacja -->
+  <nav class="nav-bar fixed bottom-0 left-0 right-0 z-40">
+    <div class="max-w-lg mx-auto grid grid-cols-4 h-16">
+      <button onclick="switchTab('dashboard')" id="nav-dashboard" class="flex flex-col items-center justify-center gap-0.5 text-blue-400 font-bold">
+        <span class="text-lg">📊</span>
+        <span class="text-[10px]">Pulpit</span>
+      </button>
+      <button onclick="switchTab('logs')" id="nav-logs" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-semibold">
+        <span class="text-lg">🧠</span>
+        <span class="text-[10px]">Logi & AI</span>
+      </button>
+      <button onclick="switchTab('settings')" id="nav-settings" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-semibold">
+        <span class="text-lg">⚙️</span>
+        <span class="text-[10px]">Ustawienia</span>
+      </button>
+      <button onclick="switchTab('system')" id="nav-system" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-semibold">
+        <span class="text-lg">🔌</span>
+        <span class="text-[10px]">System</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    let workerUrl = localStorage.getItem("okx_pro_worker_url") || "";
+    let dashboardPin = localStorage.getItem("okx_pro_pin") || "";
+    let state = null;
+    let currentTab = "dashboard";
+    let currentSubLogView = "logs";
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("sysWorkerUrl").value = workerUrl;
+      document.getElementById("sysPin").value = dashboardPin;
+      if (workerUrl) {
+        fetchState(false);
+      } else {
+        switchTab("system");
+      }
+      setInterval(() => {
+        if (workerUrl && document.visibilityState === "visible") {
+          fetchState(false);
+        }
+      }, 15000);
+    });
+
+    function onTradingStyleChange(style) {
+      const intervalEl = document.getElementById("setAiInterval");
+      if (!intervalEl) return;
+      if (style === "SCALP") intervalEl.value = 300;
+      else if (style === "SWING") intervalEl.value = 3600;
+      else intervalEl.value = 900;
+    }
+
+    function showToast(msg, type = "info") {
+      const box = document.getElementById("toastBox");
+      const inner = document.getElementById("toastInner");
+      inner.textContent = msg;
+      inner.className = "rounded-2xl px-4 py-3 text-xs font-semibold shadow-2xl border backdrop-blur-md text-center " +
+        (type === "error"
+          ? "bg-rose-950/90 border-rose-500/50 text-rose-200"
+          : type === "success"
+          ? "bg-emerald-950/90 border-emerald-500/50 text-emerald-200"
+          : "bg-slate-900/95 border-blue-500/40 text-blue-200");
+      box.classList.remove("opacity-0", "translate-y-[-12px]");
+      box.classList.add("opacity-100", "translate-y-0");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        box.classList.remove("opacity-100", "translate-y-0");
+        box.classList.add("opacity-0", "translate-y-[-12px]");
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    let _confirmResolver = null;
+    function showConfirmModal(title, message, okLabel = "Potwierdź") {
+      document.getElementById("confirmTitle").textContent = title;
+      document.getElementById("confirmMessage").textContent = message;
+      document.getElementById("confirmOkBtn").textContent = okLabel;
+      const modal = document.getElementById("confirmModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      return new Promise(resolve => {
+        _confirmResolver = resolve;
+      });
+    }
+
+    function resolveConfirmModal(result) {
+      const modal = document.getElementById("confirmModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      if (_confirmResolver) {
+        _confirmResolver(result);
+        _confirmResolver = null;
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ["dashboard", "logs", "settings", "system"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+        const navBtn = document.getElementById("nav-" + t);
+        if (t === tab) {
+          navBtn.classList.remove("text-slate-400", "font-semibold");
+          navBtn.classList.add("text-blue-400", "font-bold");
+        } else {
+          navBtn.classList.remove("text-blue-400", "font-bold");
+          navBtn.classList.add("text-slate-400", "font-semibold");
+        }
+      });
+    }
+
+    function toggleLogSubView(view) {
+      currentSubLogView = view;
+      const isLogs = view === "logs";
+      document.getElementById("fullLogsContainer").classList.toggle("hidden", !isLogs);
+      document.getElementById("fullHistoryContainer").classList.toggle("hidden", isLogs);
+      document.getElementById("subBtnLogs").className = isLogs
+        ? "px-3.5 py-1.5 rounded-xl bg-blue-600 text-xs font-bold text-white"
+        : "px-3.5 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300";
+      document.getElementById("subBtnHistory").className = !isLogs
+        ? "px-3.5 py-1.5 rounded-xl bg-blue-600 text-xs font-bold text-white"
+        : "px-3.5 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300";
+    }
+
+    function submitPin() {
+      const val = document.getElementById("pinInput").value.trim();
+      dashboardPin = val;
+      localStorage.setItem("okx_pro_pin", val);
+      document.getElementById("sysPin").value = val;
+      document.getElementById("pinModal").classList.add("hidden");
+      document.getElementById("pinModal").classList.remove("flex");
+      fetchState(true);
+    }
+
+    async function apiCall(path, method = "GET", body = null) {
+      if (!workerUrl) {
+        showToast("Ustaw adres URL Workera w zakładce System", "error");
+        return null;
+      }
+      const cleanBase = workerUrl.replace(/\/+$/, "");
+      const headers = { "Content-Type": "application/json" };
+      if (dashboardPin) {
+        headers["Authorization"] = "Bearer " + dashboardPin;
+      }
+      const res = await fetch(cleanBase + path, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (res.status === 401) {
+        document.getElementById("pinModal").classList.remove("hidden");
+        document.getElementById("pinModal").classList.add("flex");
+        return null;
+      }
+      return await res.json();
+    }
+
+    async function fetchState(notify = false) {
+      try {
+        const data = await apiCall("/state");
+        if (!data || data.error) return false;
+        state = data;
+        renderAll();
+        if (notify) showToast("Zsynchronizowano z chmurą v11.1", "success");
+        return true;
+      } catch (e) {
+        document.getElementById("headerSub").textContent = "Błąd połączenia z Workerem";
+        return false;
+      }
+    }
+
+    function setFieldSafe(id, val) {
+      const el = document.getElementById(id);
+      if (el && document.activeElement !== el) {
+        el.value = val;
+      }
+    }
+
+    function getHorizonBadgeHtml(horizon) {
+      const h = String(horizon || "INTRADAY").toUpperCase();
+      if (h === "SCALP") {
+        return `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">⚡ SCALP</span>`;
+      }
+      if (h === "SWING") {
+        return `<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-bold">🌊 SWING</span>`;
+      }
+      return `<span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">🔥 INTRADAY</span>`;
+    }
+
+    function renderAll() {
+      if (!state) return;
+      const s = state.settings || {};
+      const sec = state.secretsStatus || {};
+
+      const dot = document.getElementById("statusDot");
+      const btnPower = document.getElementById("btnToggleBot");
+      if (state.isRunning) {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0";
+        btnPower.textContent = "STOP";
+        btnPower.className = "px-4 py-2 rounded-xl bg-rose-600 active:bg-rose-700 text-xs font-extrabold text-white shadow-lg shadow-rose-600/20";
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0";
+        btnPower.textContent = "START";
+        btnPower.className = "px-4 py-2 rounded-xl bg-emerald-600 active:bg-emerald-700 text-xs font-extrabold text-white shadow-lg shadow-emerald-600/20";
+      }
+
+      const modeLabel = state.mode === "OKX_API"
+        ? (state.okxSimulatedHeader ? "OKX DEMO API" : "OKX REAL LIVE")
+        : "SYMULACJA DEMO";
+      document.getElementById("headerSub").textContent = `${modeLabel} • ${sec.plTime || "--:--"} PL`;
+
+      const avail = state.mode === "OKX_API" ? Number(state.okxAvailableUsdc || 0) : Number(state.balance || 0);
+      const usedMargin = (state.openPositions || []).reduce((a, p) => a + Number(p.margin || 0), 0);
+      const unrealized = (state.openPositions || []).reduce((a, p) => a + Number(p.unrealizedNetPnl || 0), 0);
+      const equity = state.mode === "OKX_API"
+        ? Number(state.okxLiveEquity || (avail + unrealized))
+        : (avail + usedMargin + unrealized);
+
+      document.getElementById("dashBalance").textContent = avail.toFixed(2);
+      document.getElementById("dashAvailText").textContent = avail.toFixed(2) + " USDC";
+      document.getElementById("dashEquityText").textContent = equity.toFixed(2) + " USDC";
+      document.getElementById("dashFeesText").textContent = `Prowizje: ${Number(state.totalFeesPaid || 0).toFixed(2)} USDC`;
+
+      const modeBadge = document.getElementById("dashModeBadge");
+      modeBadge.textContent = modeLabel;
+      modeBadge.className = "px-2.5 py-1 rounded-full text-[10px] font-extrabold border " +
+        (state.mode === "OKX_API" && !state.okxSimulatedHeader
+          ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+          : "bg-amber-500/15 text-amber-300 border-amber-500/30");
+
+      document.getElementById("dashStyleBadge").textContent = sec.tradingStyleBadge || "🧠 OMNI HYBRID";
+      document.getElementById("dashRegimeBadge").textContent = sec.regimeBadge || "24/7";
+
+      const unEl = document.getElementById("dashUnrealized");
+      unEl.textContent = `${unrealized >= 0 ? "+" : ""}${unrealized.toFixed(2)} USDC`;
+      unEl.className = "text-xs font-extrabold mt-0.5 block " + (unrealized >= 0 ? "text-emerald-400" : "text-rose-400");
+
+      const hist = state.history || [];
+      const realized = hist.reduce((a, h) => a + Number(h.netPnl || 0), 0);
+      const reEl = document.getElementById("dashRealized");
+      reEl.textContent = `${realized >= 0 ? "+" : ""}${realized.toFixed(2)} USDC`;
+      reEl.className = "text-xs font-extrabold mt-0.5 block " + (realized >= 0 ? "text-emerald-400" : "text-rose-400");
+
+      const wins = hist.filter(h => Number(h.netPnl || 0) > 0).length;
+      const wr = hist.length > 0 ? Math.round((wins / hist.length) * 100) : 0;
+      document.getElementById("dashWinrate").textContent = `${wr}% (${wins}/${hist.length})`;
+
+      document.getElementById("dashScanSummary").textContent = state.lastScanSummary || "Gotowy";
+      if (state.lastRunAt) {
+        const d = new Date(state.lastRunAt);
+        document.getElementById("dashLastRunTime").textContent = d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+
+      // Otwarte pozycje
+      const openList = state.openPositions || [];
+      document.getElementById("openPosCount").textContent = openList.length;
+      const posContainer = document.getElementById("openPositionsList");
+      if (openList.length === 0) {
+        posContainer.innerHTML = `<div class="glass-card rounded-2xl p-5 text-center text-xs text-slate-400">Brak otwartych pozycji. Agent 2 szuka setupów Scalp / Intraday / Swing.</div>`;
+      } else {
+        posContainer.innerHTML = openList.map(p => {
+          const pnl = Number(p.unrealizedNetPnl || 0);
+          const isLong = p.side === "LONG";
+          const sideBadge = isLong
+            ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold">LONG ${p.leverage}x</span>`
+            : `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-extrabold">SHORT ${p.leverage}x</span>`;
+          const horizonBadge = getHorizonBadgeHtml(p.tradeHorizon);
+          const beBadge = p.breakEvenConfirmed
+            ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">🛡️ BE AI OK</span>`
+            : (p.structuralSlMoved || p.partialLockApplied)
+            ? `<span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold">📐 SL Struktura</span>`
+            : "";
+          const tpBadge = p.aiTpAdjusted
+            ? `<span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] font-bold">🎯 TP AI</span>`
+            : "";
+
+          return `
+            <div class="glass-card rounded-2xl p-3.5 space-y-2.5 border border-slate-800">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-sm font-black text-white">${p.instId.split("-")[0]}</span>
+                  ${sideBadge}
+                  ${horizonBadge}
+                  ${beBadge}
+                  ${tpBadge}
+                </div>
+                <span class="text-sm font-black ${pnl >= 0 ? "text-emerald-400" : "text-rose-400"}">
+                  ${pnl >= 0 ? "+" : ""}${pnl.toFixed(3)} USDC
+                </span>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 text-[11px] bg-slate-900/75 rounded-xl p-2 border border-slate-800/80">
+                <div><span class="text-slate-400 block text-[9px]">Wejście / Teraz</span><strong class="text-slate-200 font-mono">${p.entryPrice} → ${p.currentPrice}</strong></div>
+                <div><span class="text-slate-400 block text-[9px]">Stop Loss</span><strong class="text-rose-300 font-mono">${p.slPrice}</strong></div>
+                <div><span class="text-slate-400 block text-[9px]">Take Profit</span><strong class="text-emerald-300 font-mono">${p.tpPrice}</strong></div>
+              </div>
+
+              <div class="flex items-center justify-between text-[10px] text-slate-400">
+                <span class="truncate pr-2">${escapeHtml(p.candlePattern || "Setup VP+PA")} • Depozyt: ${p.margin} USDC</span>
+                <button onclick="closePositionManual('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/35 text-rose-300 font-bold shrink-0 active:bg-rose-500/35">
+                  Zamknij
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Logi i historia
+      const logs = state.aiLogs || [];
+      document.getElementById("dashMiniLogs").innerHTML = logs.slice(0, 4).map(renderLogCard).join("") || `<div class="text-xs text-slate-500 text-center py-2">Brak wpisów w dzienniku AI.</div>`;
+      document.getElementById("fullLogsContainer").innerHTML = logs.map(renderLogCard).join("") || `<div class="text-xs text-slate-500 text-center py-4">Brak wpisów w dzienniku AI.</div>`;
+
+      document.getElementById("histCountBadge").textContent = hist.length;
+      document.getElementById("fullHistoryContainer").innerHTML = hist.map(h => {
+        const net = Number(h.netPnl || 0);
+        const hBadge = getHorizonBadgeHtml(h.tradeHorizon);
+        return `
+          <div class="glass-card rounded-2xl p-3 space-y-1.5 border ${net >= 0 ? "border-emerald-500/25" : "border-rose-500/25"}">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold text-white">${escapeHtml(String(h.instId || "").split("-")[0])}</span>
+                <span class="text-[10px] font-bold ${h.side === "LONG" ? "text-emerald-400" : "text-rose-400"}">${h.side} ${h.leverage}x</span>
+                ${hBadge}
+              </div>
+              <span class="text-xs font-black ${net >= 0 ? "text-emerald-400" : "text-rose-400"}">${net >= 0 ? "+" : ""}${net.toFixed(3)} USDC</span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span>${h.entryPrice} → ${h.exitPrice} (Fee: ${Number(h.fee || 0).toFixed(3)})</span>
+              <span>${h.closedAt ? new Date(h.closedAt).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</span>
+            </div>
+            <p class="text-[11px] text-slate-300">${escapeHtml(h.reason || "")}</p>
+          </div>
+        `;
+      }).join("") || `<div class="text-xs text-slate-500 text-center py-4">Brak zamkniętych transakcji.</div>`;
+
+      // Trener AI
+      document.getElementById("aiLessonsBox").textContent = state.aiLessonsLearned || "Brak wniosków.";
+      if (state.deepTrainedCoinsCount > 0) {
+        document.getElementById("deepTrainStatusText").textContent = `Wytrenowano ${state.deepTrainedCoinsCount} kryptowalut (Volume Profile + korelacja BTC)`;
+      }
+
+      // Wypełnienie formularza Ustawień
+      const activeStyle = s.tradingStyle || "OMNI";
+      document.querySelectorAll('input[name="tradingStyleRadio"]').forEach(r => {
+        if (document.activeElement !== r) r.checked = r.value === activeStyle;
+      });
+
+      document.getElementById("setAutoCompound").checked = s.autoCompoundingEnabled !== false;
+      setFieldSafe("setEquityPct", s.equityPctPerTrade ?? 20);
+      setFieldSafe("setMargin", s.marginPerTrade ?? 10);
+      setFieldSafe("setMinLev", s.minLeverage ?? 5);
+      setFieldSafe("setMaxLev", s.maxLeverage ?? 10);
+      setFieldSafe("setSwingMinLev", s.swingMinLeverage ?? 3);
+      setFieldSafe("setSwingMaxLev", s.swingMaxLeverage ?? 6);
+      setFieldSafe("setMaxPos", s.maxPositions ?? 3);
+      setFieldSafe("setDailyLoss", s.dailyMaxLossPct ?? 15);
+      setFieldSafe("setMaxBudget", s.maxAllocatedBudget ?? 0);
+
+      setFieldSafe("setScheduleMode", s.scheduleMode || "ADAPTIVE_24_7");
+      setFieldSafe("setSchedStart", s.scheduleStartPl || "13:00");
+      setFieldSafe("setSchedEnd", s.scheduleEndPl || "03:00");
+
+      setFieldSafe("setDirMode", s.directionMode || "BOTH");
+      setFieldSafe("setMinQual", s.minQuality ?? 72);
+      setFieldSafe("setMaxSpread", s.maxSpreadPct ?? 0.22);
+      document.getElementById("setCryptoOnly").checked = s.cryptoOnlyFilter !== false;
+
+      document.getElementById("setAiEnabled").checked = Boolean(s.aiEnabled);
+      document.getElementById("setSniperCandleOf").checked = s.sniperCandleOfOnly !== false;
+      document.getElementById("setRiskVetoEnabled").checked = s.riskVetoEnabled !== false;
+      const beEl = document.getElementById("setAiBreakEven");
+      if (beEl) beEl.checked = s.aiBreakEvenEnabled !== false;
+      setFieldSafe("setTpManagementMode", s.tpManagementMode || "AI_AUTO");
+      const validModels = ["gemini-4-hydrogen", "gemini-4-argon", "gemini-4-carbon", "gemini-3.8-flash"];
+      const loadedModel = validModels.includes(s.geminiModel)
+        ? s.geminiModel
+        : String(s.geminiModel || "").includes("3.5")
+        ? "gemini-3.8-flash"
+        : "gemini-4-hydrogen";
+      setFieldSafe("setGeminiModel", loadedModel);
+      setFieldSafe("setAiStrictness", s.aiStrictness || "MEDIUM");
+      setFieldSafe("setThinkingLevel", s.geminiThinkingLevel || "low");
+      setFieldSafe("setAiInterval", s.aiPosIntervalSec ?? 900);
+      setFieldSafe("setRejectMin", Math.round((s.aiRejectCooldownSec || 1200) / 60));
+
+      setFieldSafe("setCfPlan", s.cloudflarePlan || "PAID");
+      setFieldSafe("setPairsCycle", s.maxPairsPerCycle ?? 14);
+
+      const pairsArr = s.pairs || [];
+      document.getElementById("pairsCountLabel").textContent = pairsArr.length;
+      setFieldSafe("setPairsList", pairsArr.join(", "));
+
+      // System & Diagnostyka
+      updateModeButtons();
+      document.getElementById("secGeminiStatus").textContent = sec.hasGeminiKey ? "OK ✅" : "BRAK ❌";
+      document.getElementById("secOkxStatus").textContent = sec.hasOkxKeys ? "OK ✅" : "BRAK ❌";
+      document.getElementById("secProxyStatus").textContent = `${sec.proxyCount || 0} szt. (#${sec.activeProxyIndex || 1})`;
+
+      if (state.proxyHealthSummary && Array.isArray(state.proxyHealthSummary.items)) {
+        document.getElementById("proxyHealthList").innerHTML = state.proxyHealthSummary.items.map(it => `
+          <div class="flex items-center justify-between text-[11px] bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-800">
+            <span class="text-slate-300 font-semibold">${it.label}</span>
+            <span class="${it.ok ? "text-emerald-400" : "text-rose-400"} font-bold">${it.statusText}</span>
+          </div>
+        `).join("");
+      }
+    }
+
+    function renderLogCard(l) {
+      const isGood = l.tag.includes("Sukces") || l.tag.includes("Zatwierdził") || l.tag.includes("Otworzył") || l.tag.includes("Break-Even") || l.tag.includes("Trener") || l.tag.includes("Szkolenia") || l.tag.includes("Zmienił Poziomy") || l.tag.includes("Partial-Lock") || l.tag.includes("Auto-Lock") || l.tag.includes("Skok +") || (l.tag.includes("Struktura") && !String(l.text || "").includes("SL bez zmian"));
+      const isWarn = l.tag.includes("Odrzucił") || l.tag.includes("Zamknij") || l.tag.includes("Błąd") || l.tag.includes("Wstrzymany") || l.tag.includes("Zablokował");
+      const tagColor = isGood
+        ? "text-emerald-300 bg-emerald-500/15 border-emerald-500/30"
+        : isWarn
+        ? "text-rose-300 bg-rose-500/15 border-rose-500/30"
+        : "text-blue-300 bg-blue-500/15 border-blue-500/30";
+      const timeStr = l.ts ? new Date(l.ts).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+      return `
+        <div class="glass-card rounded-2xl p-3 space-y-1 border border-slate-800/90">
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${tagColor} truncate">${escapeHtml(l.tag)}</span>
+            <span class="text-[10px] font-mono text-slate-500 shrink-0">${timeStr}</span>
+          </div>
+          <p class="text-xs text-slate-200 leading-snug">${escapeHtml(l.text)}</p>
+        </div>
+      `;
+    }
+
+    function updateModeButtons() {
+      if (!state) return;
+      const bDemo = document.getElementById("modeBtnDemo");
+      const bOkxDemo = document.getElementById("modeBtnOkxDemo");
+      const bOkxReal = document.getElementById("modeBtnOkxReal");
+      [bDemo, bOkxDemo, bOkxReal].forEach(b => {
+        b.className = "p-3 rounded-2xl border text-left transition-all bg-slate-900/70 border-slate-800 opacity-75";
+      });
+      if (state.mode === "DEMO") {
+        bDemo.className = "p-3 rounded-2xl border text-left transition-all bg-blue-950/40 border-blue-500 shadow-lg";
+      } else if (state.okxSimulatedHeader) {
+        bOkxDemo.className = "p-3 rounded-2xl border text-left transition-all bg-amber-950/40 border-amber-500 shadow-lg";
+      } else {
+        bOkxReal.className = "p-3 rounded-2xl border text-left transition-all bg-rose-950/50 border-rose-500 shadow-lg";
+      }
+    }
+
+    async function toggleBotPower() {
+      if (!state) return;
+      const nextState = !state.isRunning;
+      const res = await apiCall("/update", "POST", { isRunning: nextState });
+      if (res) {
+        state = res;
+        renderAll();
+        showToast(nextState ? "Bot uruchomiony (Puls 1m aktywny)" : "Bot zatrzymany", nextState ? "success" : "info");
+      }
+    }
+
+    async function triggerRunNow() {
+      const btn = document.getElementById("btnScanNow");
+      btn.textContent = "...";
+      btn.disabled = true;
+      showToast("Skanuję rynek Multi-Agent AI...", "info");
+      try {
+        const res = await apiCall("/run-now", "POST", {});
+        if (res) {
+          state = res;
+          renderAll();
+          showToast("Skanowanie zakończone", "success");
+        }
+      } finally {
+        btn.textContent = "Skanuj";
+        btn.disabled = false;
+      }
+    }
+
+    async function syncOkxBalance() {
+      const res = await apiCall("/update", "POST", { syncBalanceNow: true });
+      if (res) {
+        state = res;
+        renderAll();
+        showToast("Zsynchronizowano saldo i pozycje", "success");
+      }
+    }
+
+    async function closePositionManual(id) {
+      const ok = await showConfirmModal("Zamknąć pozycję?", "Czy na pewno zamknąć tę pozycję natychmiast po cenie rynkowej?", "Zamknij pozycję");
+      if (!ok) return;
+      const res = await apiCall("/update", "POST", { closePositionId: id });
+      if (res) {
+        state = res;
+        renderAll();
+        showToast("Pozycja zamknięta", "success");
+      }
+    }
+
+    async function saveAllSettings() {
+      const btn = document.getElementById("btnSaveSettings");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Zapisywanie w chmurze...";
+      }
+      try {
+        const selectedStyleEl = document.querySelector('input[name="tradingStyleRadio"]:checked');
+        const tradingStyle = selectedStyleEl ? selectedStyleEl.value : "OMNI";
+
+        const rawPairs = document.getElementById("setPairsList").value
+          .split(/[\s,;]+/)
+          .map(x => x.trim().toUpperCase())
+          .filter(Boolean);
+
+        const minLev = Math.max(1, Number(document.getElementById("setMinLev").value) || 5);
+        const maxLev = Math.max(minLev, Number(document.getElementById("setMaxLev").value) || 10);
+        const swingMinLev = Math.max(2, Number(document.getElementById("setSwingMinLev").value) || 3);
+        const swingMaxLev = Math.max(swingMinLev, Math.min(8, Number(document.getElementById("setSwingMaxLev").value) || 6));
+        const rejectCooldownMin = Math.max(5, Number(document.getElementById("setRejectMin").value) || 20);
+        const schedMode = document.getElementById("setScheduleMode").value || "ADAPTIVE_24_7";
+        const beEl = document.getElementById("setAiBreakEven");
+
+        const settingsPayload = {
+          tradingStyle,
+          autoCompoundingEnabled: document.getElementById("setAutoCompound").checked,
+          equityPctPerTrade: Number(document.getElementById("setEquityPct").value) || 20,
+          marginPerTrade: Number(document.getElementById("setMargin").value) || 10,
+          minLeverage: minLev,
+          maxLeverage: maxLev,
+          swingMinLeverage: swingMinLev,
+          swingMaxLeverage: swingMaxLev,
+          leverage: minLev,
+          maxAutoLeverage: maxLev,
+          maxPositions: Number(document.getElementById("setMaxPos").value) || 3,
+          dailyMaxLossPct: Number(document.getElementById("setDailyLoss").value) ?? 15,
+          maxAllocatedBudget: Number(document.getElementById("setMaxBudget").value) || 0,
+          scheduleEnabled: schedMode !== "OFF",
+          scheduleMode: schedMode,
+          scheduleStartPl: document.getElementById("setSchedStart").value || "13:00",
+          scheduleEndPl: document.getElementById("setSchedEnd").value || "03:00",
+          directionMode: document.getElementById("setDirMode").value || "BOTH",
+          minQuality: Number(document.getElementById("setMinQual").value) || 72,
+          maxSpreadPct: Number(document.getElementById("setMaxSpread").value) || 0.22,
+          cryptoOnlyFilter: document.getElementById("setCryptoOnly").checked,
+          aiEnabled: document.getElementById("setAiEnabled").checked,
+          sniperCandleOfOnly: document.getElementById("setSniperCandleOf").checked,
+          riskVetoEnabled: document.getElementById("setRiskVetoEnabled").checked,
+          aiBreakEvenEnabled: beEl ? beEl.checked : true,
+          tpManagementMode: document.getElementById("setTpManagementMode").value || "AI_AUTO",
+          aiStrictness: document.getElementById("setAiStrictness").value || "MEDIUM",
+          geminiModel: document.getElementById("setGeminiModel").value,
+          fastAgentModel: "gemini-3.8-flash",
+          geminiThinkingLevel: document.getElementById("setThinkingLevel").value,
+          aiPosIntervalSec: Number(document.getElementById("setAiInterval").value) || 900,
+          aiRejectCooldownSec: rejectCooldownMin * 60,
+          cloudflarePlan: document.getElementById("setCfPlan").value || "PAID",
+          maxPairsPerCycle: Number(document.getElementById("setPairsCycle").value) || 14,
+          pairs: rawPairs.length > 0 ? rawPairs : undefined
+        };
+
+        const res = await apiCall("/update", "POST", { settings: settingsPayload });
+        if (res && !res.error) {
+          state = res;
+          renderAll();
+          showToast("Ustawienia zapisane w chmurze!", "success");
+        } else {
+          showToast("Nie udało się zapisać ustawień — sprawdź połączenie w System", "error");
+        }
+      } catch (err) {
+        showToast("Błąd zapisu: " + (err.message || err), "error");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Zapisz Ustawienia w Chmurze";
+        }
+      }
+    }
+
+    async function filterCryptoAi() {
+      showToast("AI przesiewa wyłącznie kryptowaluty...", "info");
+      const res = await apiCall("/filter-crypto-pairs", "POST", {});
+      if (res) {
+        state = res;
+        renderAll();
+        showToast(`Zachowano ${state.settings.pairs.length} kryptowalut`, "success");
+      }
+    }
+
+    async function triggerAiReview() {
+      showToast("Agent 5 Trener AI analizuje historię...", "info");
+      const res = await apiCall("/review-history", "POST", {});
+      if (res) {
+        state = res;
+        renderAll();
+        showToast("Zaktualizowano wnioski Trenera AI", "success");
+      }
+    }
+
+    async function startDeepMarketTraining() {
+      const btn = document.getElementById("btnDeepTrain");
+      const wrap = document.getElementById("deepTrainProgressWrap");
+      const lbl = document.getElementById("deepTrainProgressLabel");
+      const pctEl = document.getElementById("deepTrainProgressPct");
+      const bar = document.getElementById("deepTrainProgressBar");
+
+      btn.disabled = true;
+      btn.textContent = "Trening...";
+      wrap.classList.remove("hidden");
+      lbl.textContent = "Pobieram dane bazowe BTC...";
+      pctEl.textContent = "5%";
+      bar.style.width = "5%";
+
+      try {
+        const initRes = await apiCall("/deep-train-init", "POST", {});
+        if (!initRes || !initRes.ok) {
+          throw new Error(initRes?.error || "Błąd inicjalizacji szkolenia");
+        }
+        const pairs = initRes.pairs || [];
+        const batchSize = 6;
+        const totalBatches = Math.ceil(pairs.length / batchSize);
+
+        for (let b = 0; b < totalBatches; b++) {
+          const slice = pairs.slice(b * batchSize, (b + 1) * batchSize);
+          const pct = Math.min(98, Math.round(((b + 0.5) / totalBatches) * 100));
+          lbl.textContent = `Etap ${b + 1}/${totalBatches} (${slice.map(x => x.split("-")[0]).join(", ")})...`;
+          pctEl.textContent = pct + "%";
+          bar.style.width = pct + "%";
+
+          const batchRes = await apiCall("/deep-train-batch", "POST", {
+            pairsBatch: slice,
+            batchNumber: b + 1,
+            totalBatches
+          });
+          if (batchRes && batchRes.state) {
+            state = batchRes.state;
+          }
+        }
+
+        lbl.textContent = "Ukończono trening całego rynku!";
+        pctEl.textContent = "100%";
+        bar.style.width = "100%";
+        renderAll();
+        showToast("Głębokie Szkolenie AI ukończone!", "success");
+      } catch (e) {
+        showToast("Błąd szkolenia: " + (e.message || e), "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Trenuj AI";
+      }
+    }
+
+    async function testProxies() {
+      showToast("Testuję bramki Proxy GAS...", "info");
+      const res = await apiCall("/test-proxies", "POST", {});
+      if (res) {
+        state = res;
+        renderAll();
+        showToast("Test Proxy zakończony", "success");
+      }
+    }
+
+    async function runDiagOrder() {
+      showToast("Wysyłam testowe zlecenie na OKX...", "info");
+      const res = await apiCall("/test-order", "POST", {});
+      if (res) {
+        state = res;
+        renderAll();
+        switchTab("logs");
+      }
+    }
+
+    async function runDiagAiScan() {
+      showToast("Uruchamiam testowy skan VP & PA...", "info");
+      const res = await apiCall("/test-ai-scan", "POST", {});
+      if (res) {
+        state = res;
+        renderAll();
+        switchTab("logs");
+      }
+    }
+  </script>
+</body>
+</html>
